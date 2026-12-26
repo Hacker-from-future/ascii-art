@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>~/art $ node portrait_ascii.js</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: #06070b;
+            color: #c8d0e0;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 16px;
+        }
+        .frame {
+            width: 100%;
+            max-width: 680px;
+            background: #0b0e15;
+            border: 1px solid #1e2333;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
+        }
+        .header {
+            background: #0f131d;
+            padding: 14px 18px 10px;
+            border-bottom: 1px solid #1a1f2e;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.95rem;
+        }
+        .cmd { color: #e6edf3; }
+        .cmd span { color: #5c6578; }
+        .timer { color: #8b949e; font-size: 0.85rem; }
+        .stats {
+            background: #0f131d;
+            padding: 6px 18px 10px;
+            font-size: 0.78rem;
+            color: #6e7681;
+            border-bottom: 1px solid #1a1f2e;
+        }
+        .canvas-box {
+            background: #040508;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 8px;
+        }
+        canvas {
+            width: 100%;
+            height: auto;
+            display: block;
+            border-radius: 4px;
+        }
+        .progress {
+            background: #0f131d;
+            padding: 11px 18px;
+            border-top: 1px solid #1a1f2e;
+            border-bottom: 1px solid #1a1f2e;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.82rem;
+        }
+        .step-info { display: flex; align-items: center; gap: 10px; color: #8b949e; }
+        .blocks { display: flex; gap: 5px; }
+        .block {
+            width: 12px;
+            height: 12px;
+            background: #1e2433;
+            border-radius: 2px;
+            transition: background 0.25s;
+        }
+        .block.done { background: #f0a830; }
+        .block.active { background: #ffd166; box-shadow: 0 0 8px #f0a830; }
+        .code-box {
+            padding: 14px 18px;
+            min-height: 138px;
+            font-size: 0.8rem;
+            line-height: 1.55;
+            white-space: pre-wrap;
+            color: #aeb6c7;
+        }
+        .cursor {
+            display: inline-block;
+            width: 7px;
+            height: 13px;
+            background: #f0a830;
+            vertical-align: middle;
+            margin-left: 2px;
+            animation: blink 0.8s infinite;
+        }
+        @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+        .kw { color: #ff7b72; }
+        .fn { color: #d2a8ff; }
+        .cm { color: #6e7681; font-style: italic; }
+        .num { color: #79c0ff; }
+        .str { color: #a5d6ff; }
+
+        .controls {
+            margin-top: 12px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            font-size: 0.82rem;
+            color: #8b949e;
+        }
+        .btn, label.btn {
+            background: #141824;
+            color: #c9d1d9;
+            border: 1px solid #2b3144;
+            padding: 7px 14px;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 0.82rem;
+            cursor: pointer;
+        }
+        .btn:hover, label.btn:hover { border-color: #f0a830; color: #f0a830; }
+        .slider-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: #141824;
+            border: 1px solid #2b3144;
+            padding: 5px 12px;
+            border-radius: 6px;
+        }
+        input[type="file"] { display: none; }
+        input[type="range"] { cursor: pointer; accent-color: #f0a830; width: 90px; }
+    </style>
+</head>
+<body>
+
+    <div class="frame">
+        <div class="header">
+            <div class="cmd"><span>~/art $</span> node portrait_ascii.js</div>
+            <div class="timer" id="timer">t 00.00s</div>
+        </div>
+        <div class="stats" id="stats">layers 0/5 &nbsp; strokes 0 &nbsp; awaiting photo...</div>
+
+        <div class="canvas-box">
+            <canvas id="canvas"></canvas>
+        </div>
+
+        <div class="progress">
+            <div>portrait_ascii.js</div>
+            <div class="step-info">
+                <span id="stepName">step 0/5 idle()</span>
+                <div class="blocks" id="blocks">
+                    <div class="block"></div>
+                    <div class="block"></div>
+                    <div class="block"></div>
+                    <div class="block"></div>
+                    <div class="block"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="code-box" id="codeBox"><span class="cm">// Waiting for photo.jpg (or click Upload Photo below)</span><span class="cursor"></span></div>
+    </div>
+
+    <div class="controls">
+        <label class="btn">Upload Photo<input type="file" id="fileInput" accept="image/*"></label>
+        <button class="btn" id="rotateBtn">Rotate 90°</button>
+        <button class="btn" id="replayBtn">Replay</button>
+        <div class="slider-wrap">
+            <span>Brightness</span>
+            <input type="range" id="brightSlider" min="1.0" max="2.4" step="0.05" value="1.45">
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const timerEl = document.getElementById('timer');
+        const statsEl = document.getElementById('stats');
+        const stepNameEl = document.getElementById('stepName');
+        const blocks = document.querySelectorAll('#blocks .block');
+        const codeBox = document.getElementById('codeBox');
+        const fileInput = document.getElementById('fileInput');
+        const rotateBtn = document.getElementById('rotateBtn');
+        const replayBtn = document.getElementById('replayBtn');
+        const brightSlider = document.getElementById('brightSlider');
+
+        const LOGICAL_W = 600;
+        const LOGICAL_H = 760;
+        const DPR = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = LOGICAL_W * DPR;
+        canvas.height = LOGICAL_H * DPR;
+        ctx.scale(DPR, DPR);
+
+        const cellW = 5;
+        const cellH = 6.5;
+        const cols = Math.floor(LOGICAL_W / cellW);
+        const rows = Math.floor(LOGICAL_H / cellH);
+
+        // Pure 7-bit ASCII density ramp (dark -> bright)
+        const RAMP = " .'`^\",:;Il!i~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
+
+        let rotation = 270;
+        let brightnessBoost = parseFloat(brightSlider.value);
+        let currentSrc = null;
+        let grid = [];
+        let animId = null;
+        let startTime = 0;
+
+        const STEPS = [
+            {
+                name: 'contours()',
+                duration: 2.1,
+                getCode: () => `<span class="kw">function</span> <span class="fn">contours</span>(t) {\n  <span class="cm">// Sobel edge pass using ASCII (- | / \\)</span>\n  <span class="fn">EDGES</span>.filter(e =&gt; e.mag &gt; <span class="num">0.26</span>).forEach(p =&gt; {\n    <span class="kw">const</span> ch = angleToAscii(p.theta);\n    <span class="fn">stroke</span>(p.x, p.y, ch, brighten(p.rgb));\n  });\n}`
+            },
+            {
+                name: 'shadows()',
+                duration: 2.2,
+                getCode: () => `<span class="kw">function</span> <span class="fn">shadows</span>(t) {\n  <span class="cm">// lifted tonal base sweeps left to right</span>\n  <span class="kw">for</span> (<span class="kw">const</span> p <span class="kw">of</span> GRID) {\n    <span class="kw">if</span> (p.lum &gt;= <span class="num">0.35</span> || p.x &gt; sweep(t)) <span class="kw">continue</span>;\n    <span class="fn">paint</span>(p.x, p.y, asciiRamp(p.lum), p.rgb);\n  }\n}`
+            },
+            {
+                name: 'skinTones()',
+                duration: 2.8,
+                getCode: () => `<span class="kw">function</span> <span class="fn">skinTones</span>(t) {\n  <span class="cm">// gamma-boosted midtones glow warmly</span>\n  <span class="kw">for</span> (<span class="kw">const</span> p <span class="kw">of</span> GRID) {\n    <span class="kw">if</span> (p.lum &lt; <span class="num">0.35</span> || p.lum &gt;= <span class="num">0.68</span>) <span class="kw">continue</span>;\n    <span class="fn">paint</span>(p.x, p.y, asciiRamp(p.lum), boost(p.rgb, <span class="num">${brightnessBoost.toFixed(2)}</span>));\n  }\n}`
+            },
+            {
+                name: 'highlights()',
+                duration: 2.4,
+                getCode: () => `<span class="kw">function</span> <span class="fn">highlights</span>(t) {\n  <span class="cm">// bright ASCII catchlights across face</span>\n  <span class="fn">BRIGHT</span>.forEach(p =&gt; {\n    <span class="fn">paint</span>(p.x, p.y, asciiRamp(p.lum), p.brightRgb);\n  });\n}`
+            },
+            {
+                name: 'shimmer()',
+                duration: 999,
+                getCode: () => `<span class="kw">function</span> <span class="fn">shimmer</span>(t) {\n  <span class="cm">// subtle ASCII twinkle (* / + / @)</span>\n  <span class="fn">CATCHLIGHTS</span>.forEach(p =&gt; {\n    <span class="kw">const</span> tw = Math.sin(t*<span class="num">3.2</span> + p.phase);\n    <span class="fn">paint</span>(p.x, p.y, tw &gt; <span class="num">0.72</span> ? <span class="str">'*'</span> : p.ch, p.rgb);\n  });\n}`
+            }
+        ];
+
+        // Safely slice highlighted HTML without splitting tags or entities (&lt;, &gt;)
+        function safeHtmlSlice(html, maxChars) {
+            let cut = html.slice(0, Math.min(html.length, maxChars));
+            if (cut.lastIndexOf('<') > cut.lastIndexOf('>')) {
+                cut = cut.slice(0, cut.lastIndexOf('<'));
+            }
+            if (cut.lastIndexOf('&') > cut.lastIndexOf(';')) {
+                cut = cut.slice(0, cut.lastIndexOf('&'));
+            }
+            return cut;
+        }
+
+        function hash(x, y) {
+            const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+            return n - Math.floor(n);
+        }
+
+        function boostChannel(c, mult) {
+            const norm = Math.pow(c / 255, 0.85) * mult;
+            return Math.min(255, Math.floor(norm * 255));
+        }
+
+        function sCurve(v) {
+            return Math.min(1, Math.max(0, 0.52 + (v - 0.5) * 1.25));
+        }
+
+        function angleToAscii(angle) {
+            const deg = ((angle * 180) / Math.PI + 180) % 180;
+            if (deg < 22.5 || deg >= 157.5) return '-';
+            if (deg < 67.5) return '\\';
+            if (deg < 112.5) return '|';
+            return '/';
+        }
+
+        function processImage(src) {
+            currentSrc = src;
+            const img = new Image();
+
+            img.onerror = () => {
+                statsEl.textContent = 'photo.jpg not found — click "Upload Photo" below';
+                ctx.fillStyle = '#040508';
+                ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+                ctx.fillStyle = '#6e7681';
+                ctx.font = '16px "Courier New", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('Click "Upload Photo" below to start', LOGICAL_W / 2, LOGICAL_H / 2);
+            };
+
+            img.onload = () => {
+                const off = document.createElement('canvas');
+                off.width = cols;
+                off.height = rows;
+                const octx = off.getContext('2d');
+
+                octx.save();
+                octx.translate(cols / 2, rows / 2);
+                octx.rotate((rotation * Math.PI) / 180);
+
+                const isSideways = (rotation === 90 || rotation === 270);
+                const scale = isSideways
+                    ? Math.max(cols / img.height, rows / img.width)
+                    : Math.max(cols / img.width, rows / img.height);
+
+                const dw = img.width * scale;
+                const dh = img.height * scale;
+                octx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+                octx.restore();
+
+                const data = octx.getImageData(0, 0, cols, rows).data;
+                const lumMap = new Float32Array(cols * rows);
+                const rawGrid = [];
+
+                for (let y = 0; y < rows; y++) {
+                    for (let x = 0; x < cols; x++) {
+                        const i = (y * cols + x) * 4;
+                        const r = boostChannel(data[i], brightnessBoost);
+                        const g = boostChannel(data[i + 1], brightnessBoost);
+                        const b = boostChannel(data[i + 2], brightnessBoost);
+                        const rawLum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+                        const lum = sCurve(rawLum);
+                        lumMap[y * cols + x] = lum;
+                        rawGrid.push({ x, y, r, g, b, lum, h: hash(x, y) });
+                    }
+                }
+
+                grid = rawGrid.map(p => {
+                    const { x, y } = p;
+                    let mag = 0, edgeChar = '';
+                    if (x > 0 && x < cols - 1 && y > 0 && y < rows - 1) {
+                        const tl = lumMap[(y - 1) * cols + (x - 1)];
+                        const tc = lumMap[(y - 1) * cols + x];
+                        const tr = lumMap[(y - 1) * cols + (x + 1)];
+                        const ml = lumMap[y * cols + (x - 1)];
+                        const mr = lumMap[y * cols + (x + 1)];
+                        const bl = lumMap[(y + 1) * cols + (x - 1)];
+                        const bc = lumMap[(y + 1) * cols + x];
+                        const br = lumMap[(y + 1) * cols + (x + 1)];
+
+                        const gx = -tl - 2 * ml - bl + tr + 2 * mr + br;
+                        const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
+                        mag = Math.sqrt(gx * gx + gy * gy);
+                        edgeChar = angleToAscii(Math.atan2(gy, gx));
+                    }
+                    const rampIdx = Math.min(RAMP.length - 1, Math.floor(p.lum * RAMP.length));
+                    return {
+                        ...p,
+                        mag,
+                        edgeChar,
+                        ch: RAMP[rampIdx],
+                        rgb: `${p.r},${p.g},${p.b}`,
+                        brightRgb: `${Math.min(255, p.r + 22)},${Math.min(255, p.g + 20)},${Math.min(255, p.b + 16)}`
+                    };
+                });
+
+                startAnim();
+            };
+
+            img.src = src;
+        }
+
+        function startAnim() {
+            if (!grid.length) return;
+            if (animId) cancelAnimationFrame(animId);
+            startTime = performance.now();
+            loop();
+        }
+
+        function loop() {
+            const elapsed = (performance.now() - startTime) / 1000;
+            timerEl.textContent = `t ${elapsed.toFixed(2).padStart(5, '0')}s`;
+
+            let acc = 0, step = 0, stepT = elapsed;
+            for (let i = 0; i < STEPS.length; i++) {
+                if (elapsed >= acc + STEPS[i].duration && i < STEPS.length - 1) {
+                    acc += STEPS[i].duration;
+                } else {
+                    step = i;
+                    stepT = elapsed - acc;
+                    break;
+                }
+            }
+
+            stepNameEl.textContent = `step ${step + 1}/5 ${STEPS[step].name}`;
+            blocks.forEach((bl, idx) => {
+                bl.className = 'block';
+                if (idx < step) bl.classList.add('done');
+                else if (idx === step) bl.classList.add('active');
+            });
+
+            const raw = STEPS[step].getCode();
+            codeBox.innerHTML = safeHtmlSlice(raw, Math.floor(stepT * 155)) + '<span class="cursor"></span>';
+
+            ctx.fillStyle = '#040508';
+            ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+            ctx.font = `bold ${cellH + 1.5}px "Courier New", monospace`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            let strokes = 0;
+            const sweepPos = (s) => (stepT / STEPS[s].duration) * (cols + 18);
+
+            for (let i = 0; i < grid.length; i++) {
+                const p = grid[i];
+                const px = p.x * cellW + cellW / 2;
+                const py = p.y * cellH + cellH / 2;
+
+                const isEdge = p.mag > 0.26;
+                if (step === 0) {
+                    if (isEdge && p.x <= sweepPos(0) - p.h * 10) {
+                        strokes++;
+                        ctx.fillStyle = `rgb(${p.brightRgb})`;
+                        ctx.fillText(p.edgeChar, px, py);
+                    }
+                    continue;
+                }
+
+                if (p.lum < 0.35) {
+                    if (step > 1 || p.x <= sweepPos(1) - p.h * 10) {
+                        strokes++;
+                        ctx.fillStyle = `rgb(${p.rgb})`;
+                        ctx.fillText(isEdge && p.mag > 0.4 ? p.edgeChar : p.ch, px, py);
+                    }
+                    continue;
+                }
+
+                if (p.lum < 0.68) {
+                    if (step >= 2 && (step > 2 || p.x <= sweepPos(2) - p.h * 10)) {
+                        strokes++;
+                        ctx.fillStyle = `rgb(${p.rgb})`;
+                        ctx.fillText(isEdge && p.mag > 0.46 ? p.edgeChar : p.ch, px, py);
+                    } else if (isEdge) {
+                        ctx.fillStyle = `rgba(${p.rgb}, 0.65)`;
+                        ctx.fillText(p.edgeChar, px, py);
+                    }
+                    continue;
+                }
+
+                if (step >= 3 && (step > 3 || p.x <= sweepPos(3) - p.h * 10)) {
+                    strokes++;
+                    let ch = p.ch;
+                    let col = `rgb(${p.brightRgb})`;
+                    if (step === 4 && p.lum > 0.85) {
+                        const tw = Math.sin(elapsed * 3.0 + p.x * 0.25 + p.y * 0.2);
+                        if (tw > 0.78) {
+                            ch = '*';
+                            col = '#fff8dc';
+                        }
+                    }
+                    ctx.fillStyle = col;
+                    ctx.fillText(ch, px, py);
+                } else if (isEdge) {
+                    ctx.fillStyle = `rgba(${p.rgb}, 0.65)`;
+                    ctx.fillText(p.edgeChar, px, py);
+                }
+            }
+
+            statsEl.innerHTML = `layers ${step + 1}/5 &nbsp; strokes ${strokes} &nbsp; ${cols}x${rows} ASCII &nbsp; bright ${brightnessBoost.toFixed(2)}x`;
+            animId = requestAnimationFrame(loop);
+        }
+
+        fileInput.addEventListener('change', e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => processImage(ev.target.result);
+            reader.readAsDataURL(file);
+        });
+
+        rotateBtn.addEventListener('click', () => {
+            rotation = (rotation + 90) % 360;
+            if (currentSrc) processImage(currentSrc);
+        });
+
+        brightSlider.addEventListener('input', () => {
+            brightnessBoost = parseFloat(brightSlider.value);
+            if (currentSrc) processImage(currentSrc);
+        });
+
+        replayBtn.addEventListener('click', startAnim);
+
+        processImage('photo.jpg');
+    </script>
+</body>
+</html>
